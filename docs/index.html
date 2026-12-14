@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance calculators: bond valuation and option AROC</title>
+<meta name="description" content="Two small interactive calculators: bond valuation from a spot curve, and annualised return on capital for option selling. Fictional data.">
+<style>
+:root{--bg:#0b1f24;--card:#10303a;--line:#1d4a56;--teal:#005966;--amber:#e69f00;--text:#e8f1f3;--mute:#9fc7ce;--ok:#4cc38a;--bad:#ef6f6c}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(160deg,#0b2e35,#0b1f24 55%);color:var(--text);min-height:100vh}
+header{max-width:1000px;margin:0 auto;padding:32px 20px 8px}
+h1{margin:0 0 4px;font-size:28px}
+header p{margin:0;color:var(--mute)}
+main{max-width:1000px;margin:0 auto;padding:12px 20px 40px}
+nav{display:flex;gap:8px;margin:16px 0}
+nav button{background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:8px 18px;font:inherit;font-weight:600;cursor:pointer}
+nav button[aria-selected=true]{background:var(--teal);color:#fff;border-color:var(--amber)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px}
+@media(max-width:800px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{margin:0 0 12px;font-size:16px;color:var(--amber);letter-spacing:.3px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 3px}
+input,select,textarea{width:100%;background:#0b1f24;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}
+textarea{font-family:ui-monospace,Consolas,monospace;font-size:13px;height:130px;resize:vertical}
+input[type=range]{padding:0;accent-color:var(--amber)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big{font-size:38px;font-weight:700;color:#fff;line-height:1.1}
+.big small{font-size:14px;color:var(--mute);font-weight:400;margin-left:6px}
+table{width:100%;border-collapse:collapse;margin:10px 0}
+td{padding:6px 0;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.chk{list-style:none;margin:10px 0 0;padding:0}
+.chk li{padding:4px 0}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.err{color:var(--bad);margin-top:8px;min-height:20px}
+.note{color:var(--mute);font-size:13px;margin-top:10px}
+svg{width:100%;height:auto;display:block;margin-top:8px}
+footer{max-width:1000px;margin:0 auto;padding:0 20px 40px;color:var(--mute);font-size:13px}
+a{color:var(--amber)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1>Finance calculators</h1>
+<p>Two small tools to play with. Everything runs in your browser, nothing is sent anywhere. All values are fictional.</p>
+</header>
+<main>
+<nav role="tablist">
+<button role="tab" id="tab-bond" aria-selected="true">Bond valuation</button>
+<button role="tab" id="tab-opt" aria-selected="false">Option AROC</button>
+</nav>
+
+<section id="bond">
+<div class="grid">
+<div class="card">
+<h2>Bond</h2>
+<div class="row"><div><label for="b-coupon">Coupon (% a year)</label><input id="b-coupon" type="number" step="0.05" value="3"></div>
+<div><label for="b-freq">Coupons per year</label><select id="b-freq"><option value="1">1 (annual)</option><option value="2">2 (semiannual)</option></select></div></div>
+<div class="row"><div><label for="b-settle">Settlement date</label><input id="b-settle" type="date" value="2024-03-05"></div>
+<div><label for="b-mat">Maturity date</label><input id="b-mat" type="date" value="2030-01-20"></div></div>
+<label for="b-curve">Spot curve (years, rate %), one point per line</label>
+<textarea id="b-curve">0.25, 2.90
+0.5, 3.00
+1, 3.10
+2, 3.20
+3, 3.35
+5, 3.50
+7, 3.60</textarea>
+<label for="b-shift">Parallel shift of the curve: <b id="b-shift-v">0</b> bp</label>
+<input id="b-shift" type="range" min="-200" max="200" step="5" value="0">
+<label for="b-price">Market clean price (optional, % of face)</label>
+<input id="b-price" type="number" step="0.01" value="97.40">
+<div class="err" id="b-err"></div>
+</div>
+<div class="card">
+<h2>Result</h2>
+<div class="big"><span id="o-clean">-</span><small>model clean price</small></div>
+<table>
+<tr><td>Model dirty price</td><td id="o-dirty">-</td></tr>
+<tr><td>Accrued interest</td><td id="o-accr">-</td></tr>
+<tr><td>Yield implied by the model</td><td id="o-impl">-</td></tr>
+<tr><td>Macaulay duration (years)</td><td id="o-dur">-</td></tr>
+<tr><td>Yield to maturity at the market price</td><td id="o-ytm">-</td></tr>
+<tr><td>Market price versus the curve</td><td id="o-view">-</td></tr>
+<tr><td>Total realised return (coupons reinvested at forwards)</td><td id="o-trr">-</td></tr>
+</table>
+<svg id="b-chart" viewBox="0 0 520 220" role="img" aria-label="Model clean price against a parallel shift of the curve"></svg>
+<p class="note">The chart shows the model clean price for parallel shifts from -200 to +200 bp. The dot is your current shift. Annual compounding, coupon = rate / frequency, time to the first flow = days / 365.</p>
+</div>
+</div>
+</section>
+
+<section id="opt" class="hide">
+<div class="grid">
+<div class="card">
+<h2>Trade</h2>
+<label for="p-kind">Strategy</label>
+<select id="p-kind">
+<option value="cashSecuredPut">Sell put (cash secured)</option>
+<option value="nakedCall">Sell call (naked, margin based)</option>
+<option value="coveredCallStatic">Sell call (covered): static AROC</option>
+<option value="coveredCallIfCalled">Sell call (covered): return if called</option>
+</select>
+<div class="row"><div><label for="p-prem">Premium (per share)</label><input id="p-prem" type="number" step="0.01" value="2.00"></div>
+<div><label for="p-dte">Days to expiry (DTE)</label><input id="p-dte" type="number" step="1" value="35"></div></div>
+<div class="row"><div id="w-strike"><label for="p-strike">Strike</label><input id="p-strike" type="number" step="0.5" value="50"></div>
+<div id="w-margin"><label for="p-margin">Margin required (% of strike)</label><input id="p-margin" type="number" step="1" value="20"></div>
+<div id="w-buy"><label for="p-buy">Average buy price</label><input id="p-buy" type="number" step="0.01" value="45"></div></div>
+<label for="p-iv">IV rank (0 to 100, optional)</label><input id="p-iv" type="number" step="1" value="55">
+<h2 style="margin-top:20px">Your rules</h2>
+<div class="row"><div><label for="r-hurdle">Minimum AROC (%)</label><input id="r-hurdle" type="number" step="1" value="15"></div>
+<div><label for="r-rf">Risk-free rate (%)</label><input id="r-rf" type="number" step="0.1" value="4.5"></div></div>
+<div class="row"><div><label for="r-mult">Required multiple of risk-free</label><input id="r-mult" type="number" step="0.5" value="3"></div>
+<div><label for="r-iv">Minimum IV rank</label><input id="r-iv" type="number" step="1" value="30"></div></div>
+<div class="row"><div><label for="r-dmin">DTE from</label><input id="r-dmin" type="number" value="30"></div>
+<div><label for="r-dmax">DTE to</label><input id="r-dmax" type="number" value="45"></div></div>
+<div class="err" id="p-err"></div>
+</div>
+<div class="card">
+<h2>Result</h2>
+<div class="big"><span id="q-aroc">-</span><small>annualised return on capital</small></div>
+<table>
+<tr><td>Capital base</td><td id="q-cap">-</td></tr>
+<tr><td>Premium as % of capital</td><td id="q-pct">-</td></tr>
+<tr><td>Formula</td><td id="q-form" style="font-size:13px">-</td></tr>
+</table>
+<ul class="chk" id="q-checks"></ul>
+<svg id="p-chart" viewBox="0 0 520 220" role="img" aria-label="AROC against days to expiry for the same premium"></svg>
+<p class="note">The chart keeps the premium fixed and varies the DTE: the same premium earns less per year the longer you wait. The amber line is your minimum AROC.</p>
+</div>
+</div>
+</section>
+</main>
+<footer>
+Educational use only, not investment advice. Source and tests: <a href="https://github.com/joao-filipe-gomes/finance-calculators">github.com/joao-filipe-gomes/finance-calculators</a>.
+The bond logic follows the <a href="https://github.com/joao-filipe-gomes/fixed-income-toolkit">fixed-income-toolkit</a>.
+</footer>
+<script src="calc.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (x, d = 2) => (x * 100).toFixed(d) + "%";
+const num = (x, d = 4) => x.toFixed(d);
+const NS = "http://www.w3.org/2000/svg";
+
+function drawChart(svg, xs, ys, opts) {
+  svg.replaceChildren();
+  const W = 520, H = 220, L = 52, R = 14, T = 12, B = 30;
+  let ymin = Math.min(...ys, ...(opts.hline !== undefined ? [opts.hline] : [])), ymax = Math.max(...ys, ...(opts.hline !== undefined ? [opts.hline] : []));
+  if (ymax === ymin) { ymax += 1; ymin -= 1; }
+  const pad = (ymax - ymin) * 0.08; ymin = opts.floor0 ? 0 : ymin - pad; ymax += pad;
+  const x0 = xs[0], x1 = xs[xs.length - 1];
+  const X = (x) => L + (x - x0) / (x1 - x0) * (W - L - R), Y = (y) => T + (ymax - y) / (ymax - ymin) * (H - T - B);
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t) e.textContent = t; svg.appendChild(e); return e; };
+  for (let i = 0; i <= 4; i++) {
+    const v = ymin + (ymax - ymin) * i / 4, y = Y(v);
+    el("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: "#1d4a56" });
+    el("text", { x: L - 6, y: y + 4, "text-anchor": "end", fill: "#9fc7ce", "font-size": 11 }, opts.fy(v));
+  }
+  xs.forEach((x, i) => { if (i % opts.every === 0) el("text", { x: X(x), y: H - 10, "text-anchor": "middle", fill: "#9fc7ce", "font-size": 11 }, opts.fx(x)); });
+  if (opts.hline !== undefined) el("line", { x1: L, x2: W - R, y1: Y(opts.hline), y2: Y(opts.hline), stroke: "#e69f00", "stroke-dasharray": "5 4" });
+  el("polyline", { points: xs.map((x, i) => X(x) + "," + Y(ys[i])).join(" "), fill: "none", stroke: "#4fb3c4", "stroke-width": 2.5 });
+  if (opts.mark) el("circle", { cx: X(opts.mark[0]), cy: Y(opts.mark[1]), r: 6, fill: "#e69f00", stroke: "#fff", "stroke-width": 1.5 });
+}
+
+/* ---------- Bond ---------- */
+function parseCurve(text) {
+  const rows = text.split(/\n/).map((s) => s.trim()).filter(Boolean).map((l) => l.split(/[,;\s]+/).map(Number));
+  if (rows.length < 2 || rows.some((r) => r.length < 2 || r.some(Number.isNaN))) throw new Error("The curve needs at least two lines like: 2, 3.2");
+  rows.sort((a, b) => a[0] - b[0]);
+  return { years: rows.map((r) => r[0]), rates: rows.map((r) => r[1] / 100) };
+}
+function bondUpdate() {
+  $("b-err").textContent = "";
+  $("b-shift-v").textContent = $("b-shift").value;
+  try {
+    const b = { coupon: +$("b-coupon").value / 100, maturity: Calc.utc($("b-mat").value), face: 100, freq: +$("b-freq").value };
+    const settle = Calc.utc($("b-settle").value), curve = parseCurve($("b-curve").value), shift = +$("b-shift").value / 10000;
+    if (!(b.maturity > settle)) throw new Error("Maturity must be after the settlement date");
+    const v = Calc.valueFromCurve(b, settle, curve, shift);
+    const impl = Calc.ytm(b, settle, v.dirty);
+    $("o-clean").textContent = num(v.clean);
+    $("o-dirty").textContent = num(v.dirty);
+    $("o-accr").textContent = num(v.accrued);
+    $("o-impl").textContent = pct(impl, 3);
+    $("o-dur").textContent = num(Calc.macaulay(b, settle, impl), 3);
+    const mp = $("b-price").value;
+    if (mp !== "") {
+      const dirtyMkt = +mp + v.accrued;
+      $("o-ytm").textContent = pct(Calc.ytm(b, settle, dirtyMkt), 3);
+      const diff = dirtyMkt - v.dirty;
+      $("o-view").textContent = (Math.abs(diff) < 0.005 ? "in line" : diff > 0 ? "rich by " + num(diff, 2) : "cheap by " + num(-diff, 2));
+      $("o-trr").textContent = pct(Calc.totalReturn(b, settle, curve, dirtyMkt), 3);
+    } else { $("o-ytm").textContent = $("o-view").textContent = $("o-trr").textContent = "-"; }
+    const xs = [], ys = [];
+    for (let s = -200; s <= 200; s += 20) { xs.push(s); ys.push(Calc.valueFromCurve(b, settle, curve, s / 10000).clean); }
+    drawChart($("b-chart"), xs, ys, { fx: (x) => (x > 0 ? "+" : "") + x, fy: (y) => y.toFixed(1), every: 2, mark: [+$("b-shift").value, v.clean] });
+  } catch (e) { $("b-err").textContent = e.message; }
+}
+
+/* ---------- Options ---------- */
+function optUpdate() {
+  $("p-err").textContent = "";
+  const kind = $("p-kind").value;
+  $("w-strike").classList.toggle("hide", kind === "coveredCallStatic" && false);
+  $("w-margin").classList.toggle("hide", kind !== "nakedCall");
+  $("w-buy").classList.toggle("hide", !(kind === "coveredCallStatic" || kind === "coveredCallIfCalled"));
+  $("w-strike").classList.toggle("hide", kind === "coveredCallStatic");
+  try {
+    const p = { premium: +$("p-prem").value, dte: +$("p-dte").value, strike: +$("p-strike").value, margin: +$("p-margin").value / 100, avgBuy: +$("p-buy").value, ivRank: $("p-iv").value === "" ? null : +$("p-iv").value / 100 };
+    if (!(p.dte > 0)) throw new Error("DTE must be above zero");
+    const cap = Calc.capitalBase(kind, p);
+    if (!(cap > 0)) throw new Error("The capital base must be above zero");
+    const rules = { hurdle: +$("r-hurdle").value / 100, riskFree: +$("r-rf").value / 100, multiple: +$("r-mult").value, minIvRank: +$("r-iv").value / 100, dteMin: +$("r-dmin").value, dteMax: +$("r-dmax").value };
+    const r = Calc.checks(kind, p, rules);
+    $("q-aroc").textContent = pct(r.aroc, 1);
+    $("q-cap").textContent = num(cap, 2) + " per share";
+    $("q-pct").textContent = pct(p.premium / cap, 2);
+    $("q-form").textContent = { cashSecuredPut: "(premium / strike) x (365 / DTE)", nakedCall: "(premium / (strike x margin)) x (365 / DTE)", coveredCallStatic: "(premium / average buy) x (365 / DTE)", coveredCallIfCalled: "((premium + strike - average buy) / average buy) x (365 / DTE)" }[kind];
+    const ul = $("q-checks"); ul.replaceChildren();
+    r.checks.forEach((c) => { const li = document.createElement("li"); li.className = c.ok ? "ok" : "bad"; li.textContent = (c.ok ? "✓ " : "✗ ") + c.name; ul.appendChild(li); });
+    const xs = [], ys = [];
+    for (let d = 7; d <= 120; d += 7) { xs.push(d); ys.push(Calc.aroc[kind]({ ...p, dte: d })); }
+    drawChart($("p-chart"), xs, ys, { fx: (x) => x + "d", fy: (y) => (y * 100).toFixed(0) + "%", every: 2, floor0: true, hline: rules.hurdle, mark: p.dte >= 7 && p.dte <= 120 ? [p.dte, r.aroc] : null });
+  } catch (e) { $("p-err").textContent = e.message; }
+}
+
+document.querySelectorAll("#bond input,#bond select,#bond textarea").forEach((e) => e.addEventListener("input", bondUpdate));
+document.querySelectorAll("#opt input,#opt select").forEach((e) => e.addEventListener("input", optUpdate));
+function show(which) {
+  $("bond").classList.toggle("hide", which !== "bond");
+  $("opt").classList.toggle("hide", which !== "opt");
+  $("tab-bond").setAttribute("aria-selected", which === "bond");
+  $("tab-opt").setAttribute("aria-selected", which === "opt");
+}
+$("tab-bond").onclick = () => show("bond");
+$("tab-opt").onclick = () => show("opt");
+bondUpdate(); optUpdate();
+</script>
+</body>
+</html>
