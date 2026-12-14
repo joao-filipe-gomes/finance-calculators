@@ -42,6 +42,8 @@ a{color:var(--amber)}
 .seg{display:flex;gap:6px;margin-bottom:12px}
 .seg button{background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--card);color:#fff;border-color:var(--amber)}
+.concl{margin:14px 0 0;padding:12px 14px;border-left:3px solid var(--amber);background:#0b1f24;border-radius:6px;font-size:14px}
+.concl b{color:#fff}
 .say{margin:8px 0 4px;color:var(--mute)}
 </style>
 </head>
@@ -85,6 +87,7 @@ a{color:var(--amber)}
 <tr><td>If the yield rises 1 point</td><td id="s-up">-</td></tr>
 <tr><td>If the yield falls 1 point</td><td id="s-dn">-</td></tr>
 </table>
+<p class="concl" id="s-concl"></p>
 <svg id="s-chart" viewBox="0 0 520 220" role="img" aria-label="Price against yield"></svg>
 <p class="note">The line shows the price at each yield from 0% to 10%. The dot is your yield.</p>
 </div>
@@ -124,6 +127,7 @@ a{color:var(--amber)}
 <tr><td>Market price versus the curve</td><td id="o-view">-</td></tr>
 <tr><td>Total realised return (coupons reinvested at forwards)</td><td id="o-trr">-</td></tr>
 </table>
+<p class="concl" id="o-concl"></p>
 <svg id="b-chart" viewBox="0 0 520 220" role="img" aria-label="Model clean price against a parallel shift of the curve"></svg>
 <p class="note">The chart shows the model clean price for parallel shifts from -200 to +200 bp. The dot is your current shift. Annual compounding, coupon = rate / frequency, time to the first flow = days / 365.</p>
 </div>
@@ -166,6 +170,7 @@ a{color:var(--amber)}
 <tr><td>Formula</td><td id="q-form" style="font-size:13px">-</td></tr>
 </table>
 <ul class="chk" id="q-checks"></ul>
+<p class="concl" id="q-concl"></p>
 <svg id="p-chart" viewBox="0 0 520 220" role="img" aria-label="AROC against days to expiry for the same premium"></svg>
 <p class="note">The chart keeps the premium fixed and varies the DTE: the same premium earns less per year the longer you wait. The amber line is your minimum AROC.</p>
 </div>
@@ -232,6 +237,15 @@ function bondUpdate() {
       $("o-view").textContent = (Math.abs(diff) < 0.005 ? "in line" : diff > 0 ? "rich by " + num(diff, 2) : "cheap by " + num(-diff, 2));
       $("o-trr").textContent = pct(Calc.totalReturn(b, settle, curve, dirtyMkt), 3);
     } else { $("o-ytm").textContent = $("o-view").textContent = $("o-trr").textContent = "-"; }
+    {
+      const sh = +$("b-shift").value;
+      let t = "<b>Conclusion:</b> on this curve" + (sh ? " (shifted " + (sh > 0 ? "+" : "") + sh + " bp)" : "") + " the bond is worth <b>" + v.clean.toFixed(2) + "</b> (clean), which is a yield of " + pct(impl, 2) + ".";
+      if (mp !== "") {
+        const dm = +mp + v.accrued - v.dirty;
+        t += Math.abs(dm) < 0.005 ? " The market price is in line with that value." : dm > 0 ? " The market price (" + (+mp).toFixed(2) + ") is " + dm.toFixed(2) + " above that value, so the bond looks expensive: you would earn " + pct(Calc.ytm(b, settle, +mp + v.accrued), 2) + " a year, less than the curve implies." : " The market price (" + (+mp).toFixed(2) + ") is " + (-dm).toFixed(2) + " below that value, so the bond looks cheap: you would earn " + pct(Calc.ytm(b, settle, +mp + v.accrued), 2) + " a year, more than the curve implies.";
+      }
+      $("o-concl").innerHTML = t;
+    }
     const xs = [], ys = [];
     for (let s = -200; s <= 200; s += 20) { xs.push(s); ys.push(Calc.valueFromCurve(b, settle, curve, s / 10000).clean); }
     drawChart($("b-chart"), xs, ys, { fx: (x) => (x > 0 ? "+" : "") + x, fy: (y) => y.toFixed(1), every: 2, mark: [+$("b-shift").value, v.clean] });
@@ -259,6 +273,14 @@ function optUpdate() {
     $("q-form").textContent = { cashSecuredPut: "(premium / strike) x (365 / DTE)", nakedCall: "(premium / (strike x margin)) x (365 / DTE)", coveredCallStatic: "(premium / average buy) x (365 / DTE)", coveredCallIfCalled: "((premium + strike - average buy) / average buy) x (365 / DTE)" }[kind];
     const ul = $("q-checks"); ul.replaceChildren();
     r.checks.forEach((c) => { const li = document.createElement("li"); li.className = c.ok ? "ok" : "bad"; li.textContent = (c.ok ? "✓ " : "✗ ") + c.name; ul.appendChild(li); });
+    {
+      const bad = r.checks.filter((c) => !c.ok), nm = { cashSecuredPut: "Selling this put", nakedCall: "Selling this naked call", coveredCallStatic: "Selling this covered call", coveredCallIfCalled: "Selling this covered call (if it is called away)" }[kind];
+      let t = "<b>Conclusion:</b> " + nm + " earns " + p.premium.toFixed(2) + " per share on " + cap.toFixed(2) + " of capital (" + pct(p.premium / cap, 2) + ") in " + p.dte + " days, which is <b>" + pct(r.aroc, 1) + "</b> a year. ";
+      t += bad.length === 0 ? "It meets all " + r.checks.length + " of your rules, so it passes your filter." : "It fails " + bad.length + " of " + r.checks.length + " rules: " + bad.map((c) => c.name).join("; ") + ".";
+      if (kind === "coveredCallIfCalled") t += " This figure includes the gain from selling the shares at the strike, so it is only reached if the call is exercised.";
+      if (kind === "nakedCall") t += " The return looks high because the capital is only the margin, but the loss is not limited if the stock rises.";
+      $("q-concl").innerHTML = t;
+    }
     const xs = [], ys = [];
     for (let d = 7; d <= 120; d += 7) { xs.push(d); ys.push(Calc.aroc[kind]({ ...p, dte: d })); }
     drawChart($("p-chart"), xs, ys, { fx: (x) => x + "d", fy: (y) => (y * 100).toFixed(0) + "%", every: 2, floor0: true, hline: rules.hurdle, mark: p.dte >= 7 && p.dte <= 120 ? [p.dte, r.aroc] : null });
@@ -306,6 +328,8 @@ function simpleUpdate(from) {
     const fmt = (p) => p.toFixed(2) + " (" + (p >= v.clean ? "+" : "") + ((p / v.clean - 1) * 100).toFixed(1) + "%)";
     $("s-up").textContent = fmt(mv(0.01));
     $("s-dn").textContent = fmt(mv(-0.01 < -y ? -y : -0.01));
+    const yrs = (b.maturity - settle) / 86400000 / 365, up = mv(0.01), dn = mv(-0.01 < -y ? -y : -0.01);
+    $("s-concl").innerHTML = "<b>Conclusion:</b> a " + (b.coupon * 100).toFixed(2) + "% bond with " + yrs.toFixed(1) + " years left, bought at a " + (y * 100).toFixed(2) + "% yield, is worth <b>" + v.clean.toFixed(2) + "</b> per 100 (" + (Math.abs(d) < 0.005 ? "at par" : d < 0 ? "a discount of " + (-d).toFixed(2) : "a premium of " + d.toFixed(2)) + "). Held to maturity, you earn about " + (y * 100).toFixed(2) + "% a year. If yields rise 1 point the price falls about " + ((1 - up / v.clean) * 100).toFixed(1) + "%; if they fall 1 point it rises about " + ((dn / v.clean - 1) * 100).toFixed(1) + "%." + (yrs > 7 ? " With this much time left, the price is quite sensitive to rates." : yrs < 2 ? " With little time left, the price barely reacts to rates." : "");
     const xs = [], ys = [];
     for (let k = 0; k <= 20; k++) { xs.push(k * 0.5); ys.push(Calc.priceFromYield(b, settle, k * 0.005).clean); }
     drawChart($("s-chart"), xs, ys, { fx: (x) => x + "%", fy: (y2) => y2.toFixed(0), every: 4, mark: [Math.min(10, y * 100), v.clean] });
