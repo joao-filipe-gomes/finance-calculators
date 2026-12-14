@@ -56,6 +56,11 @@
     for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (gap(lo) * gap(mid) <= 0) hi = mid; else lo = mid; }
     return (lo + hi) / 2;
   }
+  function priceFromYield(b, settle, y) {
+    const dirty = cashFlows(b, settle).reduce((a, f) => a + f.cf * Math.pow(1 + y, -f.t), 0);
+    const ai = accrued(b, settle);
+    return { dirty, accrued: ai, clean: dirty - ai };
+  }
   function forward(sa, ta, sb, tb) { return Math.pow(Math.pow(1 + sb, tb) / Math.pow(1 + sa, ta), 1 / (tb - ta)) - 1; }
   function totalReturn(b, settle, curve, purchaseDirty) {
     const flows = cashFlows(b, settle), tn = flows[flows.length - 1].t, sn = curveRate(curve, tn);
@@ -94,6 +99,6 @@
     return { aroc: a, checks: out };
   }
 
-  root.Calc = { utc, couponDates, accrued, cashFlows, curveRate, valueFromCurve, ytm, totalReturn, macaulay, aroc, capitalBase, checks };
+  root.Calc = { utc, couponDates, accrued, cashFlows, curveRate, valueFromCurve, ytm, totalReturn, macaulay, priceFromYield, aroc, capitalBase, checks };
   if (typeof module !== "undefined") module.exports = root.Calc;
 })(typeof window !== "undefined" ? window : globalThis);

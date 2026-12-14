@@ -39,6 +39,10 @@ svg{width:100%;height:auto;display:block;margin-top:8px}
 footer{max-width:1000px;margin:0 auto;padding:0 20px 40px;color:var(--mute);font-size:13px}
 a{color:var(--amber)}
 .hide{display:none}
+.seg{display:flex;gap:6px;margin-bottom:12px}
+.seg button{background:transparent;color:var(--mute);border:1px solid var(--line);border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--card);color:#fff;border-color:var(--amber)}
+.say{margin:8px 0 4px;color:var(--mute)}
 </style>
 </head>
 <body>
@@ -53,6 +57,40 @@ a{color:var(--amber)}
 </nav>
 
 <section id="bond">
+<div class="seg"><button id="m-simple" aria-pressed="true">Simple: from a yield</button><button id="m-adv" aria-pressed="false">Advanced: from a spot curve</button></div>
+<div id="simple">
+<div class="grid">
+<div class="card">
+<h2>Your bond</h2>
+<div class="row"><div><label for="s-coupon">Coupon (% a year)</label><input id="s-coupon" type="number" step="0.25" value="4"></div>
+<div><label for="s-freq">Coupons per year</label><select id="s-freq"><option value="1">1</option><option value="2">2</option></select></div></div>
+<div class="row"><div><label for="s-settle">Buy date</label><input id="s-settle" type="date" value="2025-01-20"></div>
+<div><label for="s-mat">Maturity date</label><input id="s-mat" type="date" value="2030-01-20"></div></div>
+<label for="s-yield">Yield you require: <b id="s-yield-v">4.00</b>%</label>
+<input id="s-yield" type="range" min="0" max="10" step="0.05" value="4">
+<label for="s-price">Or type a price (clean, per 100) to see its yield</label>
+<input id="s-price" type="number" step="0.01" placeholder="e.g. 95.50">
+<p class="note">Try this: move the yield slider up. The bond is worth less, because new bonds pay more. Move it down and the bond is worth more.</p>
+<div class="err" id="s-err"></div>
+</div>
+<div class="card">
+<h2>What it is worth</h2>
+<div class="big"><span id="s-clean">-</span><small>price per 100</small></div>
+<p id="s-say" class="say"></p>
+<table>
+<tr><td>Accrued interest (earned since the last coupon)</td><td id="s-accr">-</td></tr>
+<tr><td>Total you pay (price + accrued)</td><td id="s-dirty">-</td></tr>
+<tr><td>Years to maturity</td><td id="s-years">-</td></tr>
+<tr><td>Duration (years): how sensitive the price is</td><td id="s-dur">-</td></tr>
+<tr><td>If the yield rises 1 point</td><td id="s-up">-</td></tr>
+<tr><td>If the yield falls 1 point</td><td id="s-dn">-</td></tr>
+</table>
+<svg id="s-chart" viewBox="0 0 520 220" role="img" aria-label="Price against yield"></svg>
+<p class="note">The line shows the price at each yield from 0% to 10%. The dot is your yield.</p>
+</div>
+</div>
+</div>
+<div id="adv" class="hide">
 <div class="grid">
 <div class="card">
 <h2>Bond</h2>
@@ -88,6 +126,7 @@ a{color:var(--amber)}
 </table>
 <svg id="b-chart" viewBox="0 0 520 220" role="img" aria-label="Model clean price against a parallel shift of the curve"></svg>
 <p class="note">The chart shows the model clean price for parallel shifts from -200 to +200 bp. The dot is your current shift. Annual compounding, coupon = rate / frequency, time to the first flow = days / 365.</p>
+</div>
 </div>
 </div>
 </section>
@@ -237,6 +276,49 @@ function show(which) {
 $("tab-bond").onclick = () => show("bond");
 $("tab-opt").onclick = () => show("opt");
 bondUpdate(); optUpdate();
+/* ---------- Bond: simple mode ---------- */
+let simpleLock = false;
+function simpleUpdate(from) {
+  $("s-err").textContent = "";
+  try {
+    const b = { coupon: +$("s-coupon").value / 100, maturity: Calc.utc($("s-mat").value), face: 100, freq: +$("s-freq").value };
+    const settle = Calc.utc($("s-settle").value);
+    if (!(b.maturity > settle)) throw new Error("Maturity must be after the buy date");
+    if (from === "price" && $("s-price").value !== "") {
+      const dirty = +$("s-price").value + Calc.accrued(b, settle);
+      const y = Calc.ytm(b, settle, dirty);
+      $("s-yield").value = Math.min(10, Math.max(0, y * 100)).toFixed(2);
+      $("s-yield-v").textContent = (y * 100).toFixed(2);
+    } else {
+      $("s-yield-v").textContent = (+$("s-yield").value).toFixed(2);
+      if (from === "yield") $("s-price").value = "";
+    }
+    const y = from === "price" && $("s-price").value !== "" ? Calc.ytm(b, settle, +$("s-price").value + Calc.accrued(b, settle)) : +$("s-yield").value / 100;
+    const v = Calc.priceFromYield(b, settle, y);
+    $("s-clean").textContent = v.clean.toFixed(2);
+    const d = v.clean - 100;
+    $("s-say").textContent = Math.abs(d) < 0.005 ? "Worth its face value (at par): the yield equals the coupon." : d < 0 ? "Worth " + (-d).toFixed(2) + " less than its face value (a discount): the yield is above the coupon." : "Worth " + d.toFixed(2) + " more than its face value (a premium): the yield is below the coupon.";
+    $("s-accr").textContent = v.accrued.toFixed(2);
+    $("s-dirty").textContent = v.dirty.toFixed(2);
+    $("s-years").textContent = ((b.maturity - settle) / 86400000 / 365).toFixed(2);
+    $("s-dur").textContent = Calc.macaulay(b, settle, y).toFixed(2);
+    const mv = (dy) => Calc.priceFromYield(b, settle, y + dy).clean;
+    const fmt = (p) => p.toFixed(2) + " (" + (p >= v.clean ? "+" : "") + ((p / v.clean - 1) * 100).toFixed(1) + "%)";
+    $("s-up").textContent = fmt(mv(0.01));
+    $("s-dn").textContent = fmt(mv(-0.01 < -y ? -y : -0.01));
+    const xs = [], ys = [];
+    for (let k = 0; k <= 20; k++) { xs.push(k * 0.5); ys.push(Calc.priceFromYield(b, settle, k * 0.005).clean); }
+    drawChart($("s-chart"), xs, ys, { fx: (x) => x + "%", fy: (y2) => y2.toFixed(0), every: 4, mark: [Math.min(10, y * 100), v.clean] });
+  } catch (e) { $("s-err").textContent = e.message; }
+}
+document.querySelectorAll("#simple input,#simple select").forEach((e) => e.addEventListener("input", () => simpleUpdate(e.id === "s-price" ? "price" : e.id === "s-yield" ? "yield" : "")));
+function setMode(adv) {
+  $("simple").classList.toggle("hide", adv); $("adv").classList.toggle("hide", !adv);
+  $("m-simple").setAttribute("aria-pressed", !adv); $("m-adv").setAttribute("aria-pressed", adv);
+}
+$("m-simple").onclick = () => setMode(false); $("m-adv").onclick = () => setMode(true);
+simpleUpdate("");
+
 </script>
 </body>
 </html>

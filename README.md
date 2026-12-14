@@ -12,7 +12,9 @@ All data is **fictional**. Nothing is sent anywhere; the page does all the calcu
 
 ## Bond valuation
 
-Enter a bond (coupon, frequency, dates), a spot curve, and optionally a market price. Drag the slider to shift the whole curve and watch the price move.
+**Simple mode:** enter a coupon and dates, then drag the yield slider (or type a price to get its yield). You see the price, whether it is at a discount or a premium, and how much it moves if yields change by one point.
+
+**Advanced mode:** enter a spot curve and optionally a market price. Drag the slider to shift the whole curve and watch the price move.
 
 | Output | Method |
 |---|---|

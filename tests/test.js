@@ -30,6 +30,13 @@ const par = { coupon: 0.04, maturity: C.utc("2030-01-20"), face: 100, freq: 1 };
 near(C.ytm(par, C.utc("2025-01-20"), 100), 0.04, 1e-9, "par bond ytm");
 assert.throws(() => C.valueFromCurve(par, C.utc("2024-03-05"), { years: [2, 7], rates: [0.03, 0.04] }), /outside the curve/);
 
+// price from yield is the inverse of ytm
+{
+  const bb = { coupon: 0.03, maturity: mat, face: 100, freq: 1 };
+  const pv = C.priceFromYield(bb, settle, 0.029602154509030802);
+  near(pv.dirty, 100.2 + 0.36885245901639346, 1e-8, "price from yield");
+  near(C.priceFromYield(bb, settle, 0.03).clean < 100 ? 1 : 0, 1, 0, "discount when yield above coupon");
+}
 // AROC: same formulas as the personal spreadsheet (checked privately with the sheet's own numbers)
 near(C.aroc.cashSecuredPut({ premium: 2, strike: 50, dte: 30 }), (2 / 50) * (365 / 30), 1e-12, "csp");
 near(C.aroc.cashSecuredPut({ premium: 1.5, strike: 100, dte: 45 }), 0.12166666666666667, 1e-12, "csp 2");
